@@ -15,3 +15,5 @@ env/
 *.DS_Store
 report.md
 .env
+.pytest_cache/
+.ruff_cache/

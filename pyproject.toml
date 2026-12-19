@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gitpulse"
+version = "2.0.0"
+description = "Public GitHub analytics, repository health and career planning"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31","rich>=13","python-dotenv>=1","fastapi>=0.115","uvicorn>=0.30","reportlab>=4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8","httpx>=0.27","build","ruff"]
+
+[project.scripts]
+gitpulse = "gitpulse.cli:main"
+
+[tool.setuptools]
+packages = ["gitpulse"]
+
+[tool.setuptools.package-data]
+gitpulse = ["*.html"]

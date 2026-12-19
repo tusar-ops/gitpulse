@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitPulse · Developer overview</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1190px;padding:0 4% 50px;background:#f5f6f1;color:#163435;font:15px system-ui}
+header,form,.row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{padding:24px 0;border-bottom:1px solid #cdd6cf}
+strong{font-size:22px;letter-spacing:-1px}
+strong svg{vertical-align:middle;margin-right:8px}
+a{color:#17685b;text-decoration:none}
+a:hover{text-decoration:underline}
+form{gap:6px}input,button,select{border:1px solid #d0dbd4;border-radius:9px;padding:11px;font:inherit;background:white;color:inherit;min-width:0}
+button{cursor:pointer;background:#164940;color:white;border-color:transparent}
+button:hover{background:#207564}
+h1{font-size:clamp(32px,5vw,56px);letter-spacing:-.05em;margin:6px 0;overflow-wrap:anywhere}
+small,p,footer{color:#546f6b}
+small{font:12px monospace;letter-spacing:.05em;text-transform:uppercase}
+section{margin:38px 0 26px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+article{padding:23px;border-radius:18px;background:white;border:1px solid #e0e6de;overflow-wrap:anywhere}
+article:first-child{background:#123e38;color:#c8f794}
+article:first-child small{color:white}
+b{display:block;font-size:34px;margin-top:14px;letter-spacing:-1px}
+.wide{grid-column:span 2}
+h2{font-size:18px;margin:0 0 18px;letter-spacing:-.5px}
+#chart{height:138px;display:flex;align-items:end;gap:2%;border-bottom:1px solid #cedbd2;background:repeating-linear-gradient(#eaf0ec 0 1px,transparent 1px 33%)}
+#chart button{position:relative;flex:1;background:#39977e;border:0;padding:0;border-radius:6px 6px 0 0}
+#chart button:last-child{background:#a2cf5e}
+#chart button:is(:hover,:focus){background:#d77747}
+#chart button:is(:hover,:focus):before{content:attr(aria-label);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#153732;padding:4px 7px;border-radius:5px;white-space:nowrap;z-index:2}
+#heat{display:grid;grid-template-columns:repeat(15,1fr);gap:4px}
+#heat span{aspect-ratio:1;border-radius:4px}
+.row{padding:10px 0;border-top:1px solid #edf0ed}
+.row span{flex-shrink:0}
+.row button{font-size:12px;padding:6px 10px}
+progress{width:100%;accent-color:#2c896d;height:10px}
+footer{margin-top:25px;font-size:13px}
+@media(max-width:740px){header{align-items:start;flex-direction:column}form,input{width:100%}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}article{padding:15px}small{font-size:11px}}
+</style>
+<header><strong><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#123e38"/><path stroke="#c8f794" stroke-width="3" fill="none" d="M4 19h7l4-10 6 18 4-8h7"/></svg>GitPulse</strong>
+<form><input aria-label="GitHub username" required maxlength="39" pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*" value="octocat"><button>Analyze</button></form></header>
+<p role="status" id="status"></p>
+<main hidden>
+<section><small id="handle"></small><h1></h1><p id="bio"></p><a id="download" download>Download JSON ↓</a></section>
+<div class="grid">
+<article><small>Impact / 100</small><b id="impact"></b></article>
+<article><small>Total stars</small><b id="stars"></b></article>
+<article><small>Commits · 30d</small><b id="commits"></b></article>
+<article><small>Streak · days</small><b id="streak"></b></article>
+<article class="wide"><h2>Weekly commits</h2><div id="chart"></div><p class="row">12 weeks ago<span>This week</span></p><div id="heat"></div><p>Last 30 days · darker means more commits</p></article>
+<article class="wide"><h2>Language mix</h2><div id="langs"></div></article>
+<article class="wide"><h2>Top repositories</h2><div id="repos"></div><p id="health" aria-live="polite"></p></article>
+<article class="wide"><h2>Open source activity</h2><div id="collab"></div><p id="trend"></p></article>
+<article class="wide"><h2>Career roadmap</h2><select aria-label="Career track"><option>devops</option><option>frontend</option><option>backend</option><option>data</option></select><div id="steps"></div></article>
+<article class="wide"><h2>Reading the numbers</h2><p>Commits cover public, non-fork repositories on their default branches, grouped by UTC author date. Stars exclude forks. Language mix samples up to 20 originals.</p><p>Impact measures public reach and activity. Private work and engineering ability are outside its scope. A dash means data is unavailable.</p><a href="/docs">Explore the local API ↗</a></article>
+</div></main>
+<footer>GitPulse · Public GitHub data · Cached for 10 minutes</footer>
+<script>
+const $=s=>document.querySelector(s)
+function add(parent,tag,text,cls=''){
+ const el=document.createElement(tag); el.textContent=text; el.className=cls; parent.append(el); return el
+}
+async function api(path){
+ const res=await fetch('/api/'+path), data=await res.json()
+ if(!res.ok) throw Error(data.detail || 'Request failed')
+ return data
+}
+let version=0,check=0
+async function load(event){
+ event?.preventDefault()
+ const current=++version, name=$('input').value.trim()
+ $('main').hidden=true
+ $('#status').textContent='Reading public repositories and commit history…'
+ try {
+ const d=await api('profile/'+encodeURIComponent(name))
+ if(current!==version)return
+ const p=d.profile
+ $('#status').textContent=''
+ $('#handle').textContent='@'+p.login+'   /   '+p.followers+' followers   /   '+d.generated.slice(0,10)
+ $('h1').textContent=p.name
+ $('#bio').textContent=p.bio
+ $('#download').href='/api/profile/'+encodeURIComponent(p.login)
+ for(const [key,val] of Object.entries({impact:d.impact_score,stars:d.stars,commits:d.commit_stats.last_30_days,streak:d.streak_data.current}))$('#'+key).textContent=val.toLocaleString()
+ for(const id of ['chart','langs','repos','heat','collab','health'])$('#'+id).replaceChildren()
+ d.weekly.forEach((n,i)=>{
+ const bar=add($('#chart'),'button','')
+ bar.style.height=Math.max(3,n*86/Math.max(...d.weekly,1))+'%'
+ bar.setAttribute('aria-label',n+' commits')
+ bar.title='Week '+(i+1)
+ })
+ for(const [day,n] of d.streak_data.heatmap){
+ const cell=add($('#heat'),'span','')
+ cell.title=day+' · '+n+' commits'
+ cell.style.background=['#eaf0ec','#bae2ca','#75b598','#227965','#134438'][Math.min(n,4)]
+ }
+ for(const [lang,n] of Object.entries(d.languages)){
+ add(add($('#langs'),'div',lang,'row'),'span',n+'%')
+ const progress=add($('#langs'),'progress','');progress.max=100;progress.value=n;progress.setAttribute('aria-label',lang)
+ }
+ if(!Object.keys(d.languages).length)$('#langs').textContent='No language data.'
+ for(const r of d.repos.slice(0,6)){
+ const row=add($('#repos'),'div','','row')
+ add(row,'a',r.name).href='https://github.com/'+p.login+'/'+encodeURIComponent(r.name)
+ add(row,'span','★ '+r.stargazers_count)
+ add(row,'button','Check').onclick=async()=>{
+ const ticket=++check
+ $('#health').textContent='Checking '+r.name+'…'
+ try{
+ const h=await api('health/'+p.login+'/'+encodeURIComponent(r.name))
+ if(current===version&&ticket===check)$('#health').textContent=r.name+' · '+h.score+'/100 · '+(Object.keys(h.checks).filter(k=>!h.checks[k]).join(' · ')||'All files found')
+ }catch(e){if(current===version&&ticket===check)$('#health').textContent=e.message}
+ }
+ }
+ if(!d.repos.length)$('#repos').textContent='No original repositories.'
+ for(const [k,label] of Object.entries({closed:'Closed PRs',merged:'Merged PRs',merge_percent:'Merge rate (%)',reviews:'PRs reviewed',issues:'Issues opened'}))add(add($('#collab'),'div',label,'row'),'span',d.collaboration[k]??'—')
+ const last=d.history.at(-1)
+ $('#trend').textContent=last?'Star change since '+last.day+' · '+(d.stars-last.stars):'Return another day to compare star counts.'
+ $('select').onchange=()=>{
+ $('#steps').replaceChildren()
+ for(const step of d.tracks[$('select').value])add($('#steps'),'p',(step.observed?'Detected':'Explore')+' · '+step.project)
+ }
+ $('select').onchange()
+ $('main').hidden=false
+ }catch(e){if(current===version)$('#status').textContent=e.message}
+}
+$('form').onsubmit=load
+load()
+</script></html>

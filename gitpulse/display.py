@@ -1,12 +1,11 @@
-from rich.console import Console
-from rich.table import Table
-from rich.panel import Panel
-from rich.progress import Progress, SpinnerColumn, TextColumn
-from rich.text import Text
-from rich.columns import Columns
-from rich import box
 from contextlib import contextmanager
 
+from rich import box
+from rich.console import Console
+from rich.panel import Panel
+from rich.progress import Progress, SpinnerColumn, TextColumn
+from rich.table import Table
+from rich.text import Text
 
 LANG_COLORS = {
     "Python": "yellow",
@@ -38,12 +37,30 @@ class Display:
 
     def print_banner(self):
         banner = Text()
-        banner.append("  ██████╗ ██╗████████╗██████╗ ██╗   ██╗██╗     ███████╗███████╗\n", style="bold cyan")
-        banner.append("  ██╔════╝ ██║╚══██╔══╝██╔══██╗██║   ██║██║     ██╔════╝██╔════╝\n", style="bold cyan")
-        banner.append("  ██║  ███╗██║   ██║   ██████╔╝██║   ██║██║     ███████╗█████╗  \n", style="bold bright_cyan")
-        banner.append("  ██║   ██║██║   ██║   ██╔═══╝ ██║   ██║██║     ╚════██║██╔══╝  \n", style="bold bright_cyan")
-        banner.append("  ╚██████╔╝██║   ██║   ██║     ╚██████╔╝███████╗███████║███████╗\n", style="bold white")
-        banner.append("   ╚═════╝ ╚═╝   ╚═╝   ╚═╝      ╚═════╝ ╚══════╝╚══════╝╚══════╝\n", style="bold white")
+        banner.append(
+            "  ██████╗ ██╗████████╗██████╗ ██╗   ██╗██╗     ███████╗███████╗\n",
+            style="bold cyan",
+        )
+        banner.append(
+            "  ██╔════╝ ██║╚══██╔══╝██╔══██╗██║   ██║██║     ██╔════╝██╔════╝\n",
+            style="bold cyan",
+        )
+        banner.append(
+            "  ██║  ███╗██║   ██║   ██████╔╝██║   ██║██║     ███████╗█████╗  \n",
+            style="bold bright_cyan",
+        )
+        banner.append(
+            "  ██║   ██║██║   ██║   ██╔═══╝ ██║   ██║██║     ╚════██║██╔══╝  \n",
+            style="bold bright_cyan",
+        )
+        banner.append(
+            "  ╚██████╔╝██║   ██║   ██║     ╚██████╔╝███████╗███████║███████╗\n",
+            style="bold white",
+        )
+        banner.append(
+            "   ╚═════╝ ╚═╝   ╚═╝   ╚═╝      ╚═════╝ ╚══════╝╚══════╝╚══════╝\n",
+            style="bold white",
+        )
         banner.append("  GitHub Activity Analyzer · by gitpulse\n", style="dim")
         self.console.print(banner)
 
@@ -66,13 +83,16 @@ class Display:
 
     def print_profile(self, profile: dict):
         from datetime import datetime
+
         joined = ""
         if profile.get("created_at"):
             try:
-                dt = datetime.fromisoformat(profile["created_at"].replace("Z", "+00:00"))
+                dt = datetime.fromisoformat(
+                    profile["created_at"].replace("Z", "+00:00")
+                )
                 joined = dt.strftime("%b %Y")
-            except Exception:
-                pass
+            except (ValueError, TypeError):
+                joined = ""
 
         lines = Text()
         lines.append(f"  {profile['name']}", style="bold white")
@@ -86,7 +106,14 @@ class Display:
         lines.append(f"· {profile['following']} following  ", style="dim")
         lines.append(f"· {profile['public_repos']} public repos\n", style="dim")
 
-        self.console.print(Panel(lines, title="[bold cyan]Profile[/]", border_style="cyan", padding=(0, 1)))
+        self.console.print(
+            Panel(
+                lines,
+                title="[bold cyan]Profile[/]",
+                border_style="cyan",
+                padding=(0, 1),
+            )
+        )
 
     def print_language_breakdown(self, languages: dict):
         if not languages:
@@ -128,10 +155,12 @@ class Display:
                 str(repo.get("stargazers_count", 0)),
                 str(repo.get("forks_count", 0)),
                 repo.get("language") or "—",
-                (repo.get("description") or "—")[:60],
+                Text((repo.get("description") or "—")[:60]),
             )
 
-        self.console.print(Panel(table, title="[bold cyan]Top Repositories[/]", border_style="cyan"))
+        self.console.print(
+            Panel(table, title="[bold cyan]Top Repositories[/]", border_style="cyan")
+        )
 
     def print_commit_stats(self, stats: dict):
         if not stats:
@@ -139,17 +168,29 @@ class Display:
 
         self.console.print("[bold cyan]  Commit Activity[/]")
         self.console.print("  " + "─" * 48)
-        self.console.print(f"  [white]Last 30 days:[/]  [bold yellow]{stats['last_30_days']}[/] commits")
-        self.console.print(f"  [white]Last 90 days:[/]  [bold yellow]{stats['last_90_days']}[/] commits")
-        self.console.print(f"  [white]Last 365 days:[/] [bold yellow]{stats.get('last_365_days', 0)}[/] commits")
-        self.console.print(f"  [white]Active days:[/]   [bold yellow]{stats['active_days']}[/] days")
-        self.console.print(f"  [white]Avg per active day (365d):[/]   [bold yellow]{stats['avg_per_active_day']}[/] commits/active day\n")
+        self.console.print(
+            f"  [white]Last 30 days:[/]  [bold yellow]{stats['last_30_days']}[/] commits"
+        )
+        self.console.print(
+            f"  [white]Last 90 days:[/]  [bold yellow]{stats['last_90_days']}[/] commits"
+        )
+        self.console.print(
+            f"  [white]Last 365 days:[/] [bold yellow]{stats.get('last_365_days', 0)}[/] commits"
+        )
+        self.console.print(
+            f"  [white]Active days:[/]   [bold yellow]{stats['active_days']}[/] days"
+        )
+        self.console.print(
+            f"  [white]Avg per active day (365d):[/]   [bold yellow]{stats['avg_per_active_day']}[/] commits/active day\n"
+        )
 
     def print_streak(self, streak: dict):
         if not streak:
             return
 
-        self.console.print("[bold cyan]  Contribution Heatmap  [/][dim](last 30 days)[/]")
+        self.console.print(
+            "[bold cyan]  Contribution Heatmap  [/][dim](last 30 days)[/]"
+        )
         self.console.print("  " + "─" * 48)
 
         heatmap = streak.get("heatmap", [])
@@ -193,7 +234,9 @@ class Display:
         bar.append("░" * bar_empty, style="dim")
         bar.append(f"]  {score}/100  {label}")
 
-        self.console.print("[bold cyan]  Impact Score[/]  [dim](stars · forks · followers · activity)[/]")
+        self.console.print(
+            "[bold cyan]  Impact Score[/]  [dim](stars · forks · followers · activity)[/]"
+        )
         self.console.print("  " + "─" * 48)
         self.console.print(bar)
         self.console.print()
