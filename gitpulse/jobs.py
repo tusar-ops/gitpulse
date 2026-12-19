@@ -1,3 +1,5 @@
+import re
+
 """
 jobs.py — SerpApi Google Jobs integration for GitPulse
 
@@ -6,6 +8,7 @@ job listings via SerpApi's Google Jobs engine.
 """
 
 import os
+
 import requests
 from dotenv import load_dotenv
 
@@ -14,9 +17,8 @@ load_dotenv()  # reads .env in the project root, if present
 SERPAPI_ENDPOINT = "https://serpapi.com/search"
 
 
-class JobsFetchError(Exception):
+class JobsFetchError(RuntimeError):
     """Raised when the SerpApi request fails or returns an error."""
-    pass
 
 
 def get_api_key():
@@ -65,7 +67,7 @@ def fetch_jobs(top_languages, location="India", role_hint=None, limit=10):
         "engine": "google_jobs",
         "q": query,
         "location": location,
-        "gl": "in",
+        **({"gl": "in"} if location.lower() == "india" else {}),
         "hl": "en",
         "api_key": api_key,
     }
@@ -79,24 +81,34 @@ def fetch_jobs(top_languages, location="India", role_hint=None, limit=10):
             response = requests.get(SERPAPI_ENDPOINT, params=params, timeout=30)
             response.raise_for_status()
         except requests.exceptions.RequestException as e:
-            raise JobsFetchError(f"SerpApi request failed: {e}")
+            raise JobsFetchError("SerpApi request failed") from e
 
     data = response.json()
 
     if "error" in data:
-        raise JobsFetchError(f"SerpApi returned an error: {data['error']}")
+        raise JobsFetchError("SerpApi rejected the search")
 
     raw_jobs = data.get("jobs_results", [])
 
     jobs = []
     for job in raw_jobs[:limit]:
         detected = job.get("detected_extensions", {})
-        jobs.append({
-            "title": job.get("title", "N/A"),
-            "company": job.get("company_name", "N/A"),
-            "location": job.get("location", "N/A"),
-            "via": job.get("via", "N/A"),
-            "posted": detected.get("posted_at", "N/A"),
-        })
+        text = f"{job.get('title')} {job.get('description')}".lower()
+        matched = [
+            lang
+            for lang in top_languages
+            if re.search(r"(?<![\w+#])" + re.escape(lang.lower()) + r"(?![\w+#])", text)
+        ]
+        jobs.append(
+            {
+                "matched": ", ".join(matched),
+                "match_count": len(matched),
+                "title": job.get("title", "N/A"),
+                "company": job.get("company_name", "N/A"),
+                "location": job.get("location", "N/A"),
+                "via": job.get("via", "N/A"),
+                "posted": detected.get("posted_at", "N/A"),
+            }
+        )
 
-    return jobs
+    return sorted(jobs, key=lambda row: row["match_count"], reverse=True)

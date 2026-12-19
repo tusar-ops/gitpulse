@@ -1,0 +1,21 @@
+name: GitPulse report
+description: Generate a public GitHub profile card or report
+inputs:
+  username:
+    description: GitHub login
+    required: true
+  output:
+    description: Destination ending in .svg, .md, .json or .pdf
+    default: gitpulse.svg
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        LOGIN: ${{ inputs.username }}
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        venv="$(mktemp -d)"
+        python3 -m venv "$venv"
+        "$venv/bin/pip" install "$GITHUB_ACTION_PATH"
+        "$venv/bin/gitpulse" --refresh --export "$OUTPUT" -- "$LOGIN"

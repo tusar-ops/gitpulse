@@ -1,15 +1,18 @@
-import requests
-from collections import defaultdict, Counter
-from datetime import datetime, timezone, timedelta
-from typing import Optional
+import re
 import time
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
 
+import requests
 
 GITHUB_API = "https://api.github.com"
 
 
 class GitHubAnalyzer:
-    def __init__(self, username: str, token: Optional[str] = None):
+    def __init__(self, username: str, token: str | None = None):
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}", username):
+            raise ValueError("Invalid GitHub username")
+        self.now = datetime.now(timezone.utc)
         self.username = username
         self.headers = {"Accept": "application/vnd.github+json"}
         if token:
@@ -22,19 +25,36 @@ class GitHubAnalyzer:
         self.streak_data = {}
         self.impact_score = 0
 
-    def _get(self, url: str, params: dict = None) -> Optional[dict | list]:
+    def _get(self, url: str, params: dict | None = None) -> dict | list | None:
         try:
             r = requests.get(url, headers=self.headers, params=params, timeout=10)
             if r.status_code == 404:
                 return None
-            if r.status_code == 403:
+            if r.status_code == 409 and url.endswith("/commits"):
+                return []
+            if r.status_code == 401:
+                raise RuntimeError("GitHub rejected the token")
+            if r.status_code == 429 or (
+                r.status_code == 403
+                and (
+                    r.headers.get("X-RateLimit-Remaining") == "0"
+                    or "rate limit" in r.text.lower()
+                )
+            ):
                 raise RuntimeError("Rate limit hit. Use --token to increase limits.")
+            if r.status_code == 403:
+                raise RuntimeError("GitHub access denied")
             r.raise_for_status()
             return r.json()
         except requests.exceptions.ConnectionError:
             raise RuntimeError("No internet connection.")
         except requests.exceptions.Timeout:
             raise RuntimeError("Request timed out.")
+
+        except (requests.RequestException, ValueError) as exc:
+            raise RuntimeError(
+                "GitHub request failed or returned invalid data"
+            ) from exc
 
     def fetch_all(self) -> bool:
         user = self._get(f"{GITHUB_API}/users/{self.username}")
@@ -70,17 +90,21 @@ class GitHubAnalyzer:
             )
             if not data:
                 break
-            repos.extend(data)
+            repos.extend(r for r in data if not r.get("private"))
             if len(data) < 100:
                 break
             page += 1
             time.sleep(0.1)
 
-        self.repos = sorted(repos, key=lambda r: r.get("stargazers_count", 0), reverse=True)
+        self.repos = sorted(
+            repos, key=lambda r: r.get("stargazers_count", 0), reverse=True
+        )
 
     def _fetch_languages(self):
         lang_totals = Counter()
-        for repo in self.repos[:20]:  # cap to avoid hammering API
+        for repo in [r for r in self.repos if not r.get("fork")][
+            :20
+        ]:  # cap to avoid hammering API
             if repo.get("fork"):
                 continue
             langs = self._get(repo["languages_url"])
@@ -101,10 +125,11 @@ class GitHubAnalyzer:
         records and lets us query by author and date. This makes the 30/90/365-day
         numbers much more meaningful for public repositories.
         """
-        now = datetime.now(timezone.utc)
-        month_ago = now - timedelta(days=30)
-        ninety_days_ago = now - timedelta(days=90)
-        year_ago = now - timedelta(days=365)
+        now = self.now
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        month_ago = today - timedelta(days=29)
+        ninety_days_ago = today - timedelta(days=89)
+        year_ago = today - timedelta(days=364)
 
         commit_days = defaultdict(int)
         seen_shas = set()
@@ -152,10 +177,15 @@ class GitHubAnalyzer:
                         continue
 
                     try:
-                        created = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+                        created = datetime.fromisoformat(
+                            date_str.replace("Z", "+00:00")
+                        )
                     except ValueError:
                         continue
 
+                    if created.tzinfo is None:
+                        continue
+                    created = created.astimezone(timezone.utc)
                     if created < year_ago or created > now:
                         continue
 
@@ -193,12 +223,7 @@ class GitHubAnalyzer:
 
     def _compute_streak(self):
         commit_days = self.commit_stats.get("commit_days", {})
-        if not commit_days:
-            self.streak_data = {"current": 0, "longest": 0, "heatmap": []}
-            return
-
-        today = datetime.now(timezone.utc).date()
-        sorted_days = sorted(commit_days.keys(), reverse=True)
+        today = self.now.date()
 
         # current streak
         current = 0
@@ -240,13 +265,17 @@ class GitHubAnalyzer:
         }
 
     def _compute_impact_score(self):
-        stars = sum(r.get("stargazers_count", 0) for r in self.repos)
-        forks = sum(r.get("forks_count", 0) for r in self.repos)
+        stars = sum(
+            r.get("stargazers_count", 0) for r in self.repos if not r.get("fork")
+        )
+        forks = sum(r.get("forks_count", 0) for r in self.repos if not r.get("fork"))
         followers = self.profile.get("followers", 0)
         repos = self.profile.get("public_repos", 0)
         commits = self.commit_stats.get("last_365_days", 0)
 
-        raw = (stars * 4) + (forks * 3) + (followers * 2) + (repos * 1) + (commits * 0.5)
+        raw = (
+            (stars * 4) + (forks * 3) + (followers * 2) + (repos * 1) + (commits * 0.5)
+        )
         # normalize to 0–100 scale (soft cap at 500 raw → 100)
         self.impact_score = min(round((raw / 500) * 100), 100)
 

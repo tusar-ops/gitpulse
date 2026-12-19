@@ -1,0 +1,25 @@
+name: Verify GitPulse
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e '.[dev]'
+      - run: ruff check gitpulse tests
+      - run: pytest -q
+      - run: python -m build
+      - run: |
+          python -m venv "$RUNNER_TEMP/smoke"
+          "$RUNNER_TEMP/smoke/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          smoke/bin/gitpulse --help
+          smoke/bin/python -c 'from gitpulse.web import home; assert "GitPulse" in home()'
